@@ -27,7 +27,7 @@ const API = (() => {
     e = norm(e);
     const data = e.dataEvento ?? e.data;
     const vagas = e.vagasTotais ?? e.vagas;
-    return { ...e, data, vagas, encerrado: new Date(data) < new Date(), vagasRestantes: e.vagasRestantes ?? vagas };
+    return { ...e, area: e.area || "Tecnologia", data, vagas, encerrado: new Date(data) < new Date(), vagasRestantes: e.vagasRestantes ?? vagas };
   };
 
   // Converte o evento da tela para os nomes do server.

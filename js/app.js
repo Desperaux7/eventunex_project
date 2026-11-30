@@ -58,18 +58,16 @@
   /* ---------- sessão ---------- */
   function salvarSessao(usuario, token) {
     state.user = usuario;
-    API.setToken(token);
     try { localStorage.setItem(SESSION_KEY, JSON.stringify({ usuario, token })); } catch (_) {}
   }
   function carregarSessao() {
     try {
       const s = JSON.parse(localStorage.getItem(SESSION_KEY));
-      if (s?.usuario) { state.user = s.usuario; API.setToken(s.token); }
+      if (s?.usuario) { state.user = s.usuario; }
     } catch (_) {}
   }
   function sair() {
     state.user = null; state.minhas = []; state.todos = [];
-    API.setToken(null);
     try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
     renderNav(); renderTudo();
     toast("Você saiu da conta.");

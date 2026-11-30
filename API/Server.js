@@ -1,11 +1,18 @@
 require('dotenv').config(); // lê o .env (senha do banco)
 const express = require('express');
 const cors = require('cors');
+const path = require('path');
+const { scryptSync, randomBytes, timingSafeEqual } = require('crypto');
 const { MongoClient, ObjectId } = require('mongodb');
 
 const app = express();
 app.use(cors());
 app.use(express.json()); // entende JSON
+
+if (!process.env.MONGODB_URI) {
+  console.error('Configure MONGODB_URI no arquivo API/.env');
+  process.exit(1);
+}
 
 const client = new MongoClient(process.env.MONGODB_URI);
 let db;
@@ -83,7 +90,7 @@ app.get('/api/eventos/:id', async (req, res) => {
 
 // CRIAR
 app.post('/api/eventos', async (req, res) => {
-  const { titulo, descricao, dataEvento, local, vagasTotais } = req.body;
+  const { titulo, descricao, dataEvento, local, vagasTotais, area } = req.body || {};
 
   // Validação: o cliente é rato, dá pra confiar não (faltou algo = 400)
   if (!titulo || !dataEvento || !local || !Number.isInteger(vagasTotais) || vagasTotais < 1) {
@@ -100,6 +107,7 @@ app.post('/api/eventos', async (req, res) => {
       dataEvento: new Date(dataEvento),
       local,
       vagasTotais,
+      area: area || 'Tecnologia',
     };
     const result = await db.collection('eventos').insertOne(novo); // salva no banco
     res.status(201).json({ _id: result.insertedId, ...novo }); // 201 = criado
@@ -115,7 +123,7 @@ app.put('/api/eventos/:id', async (req, res) => {
     return res.status(400).json({ erro: 'ID inválido' });
   }
 
-  const { titulo, descricao, dataEvento, local, vagasTotais } = req.body;
+  const { titulo, descricao, dataEvento, local, vagasTotais, area } = req.body || {};
 
   // mesma validação do POST
   if (!titulo || !dataEvento || !local || !Number.isInteger(vagasTotais) || vagasTotais < 1) {
@@ -129,7 +137,7 @@ app.put('/api/eventos/:id', async (req, res) => {
     // acha pelo id e troca os campos
     const resultado = await db.collection('eventos').findOneAndUpdate(
       { _id: new ObjectId(req.params.id) },
-      { $set: { titulo, descricao: descricao || '', dataEvento: new Date(dataEvento), local, vagasTotais } },
+      { $set: { titulo, descricao: descricao || '', dataEvento: new Date(dataEvento), local, vagasTotais, ...(area !== undefined ? { area } : {}) } },
       { returnDocument: 'after' } // devolve já editado
     );
 
@@ -150,7 +158,7 @@ app.patch('/api/eventos/:id', async (req, res) => {
     return res.status(400).json({ erro: 'ID inválido' });
   }
 
-  const { titulo, descricao, dataEvento, local, vagasTotais } = req.body;
+  const { titulo, descricao, dataEvento, local, vagasTotais, area } = req.body || {};
 
   // só entra aqui o que o cliente mandou
   const mudancas = {};
@@ -178,6 +186,7 @@ app.patch('/api/eventos/:id', async (req, res) => {
     }
     mudancas.vagasTotais = vagasTotais;
   }
+  if (area !== undefined) mudancas.area = area;
 
   // não mandou nada pra mudar = 400
   if (Object.keys(mudancas).length === 0) {
@@ -277,7 +286,10 @@ app.get('/api/eventos/:id/inscritos', async (req, res) => {
 // LISTAR todos
 app.get('/api/participantes', async (req, res) => {
   try {
-    const lista = await db.collection('participantes').find().sort({ nome: 1 }).toArray();
+    const lista = await db.collection('participantes')
+  .find({}, { projection: { senhaHash: 0, senhaSalt: 0, senha: 0 } })
+  .sort({ nome: 1 })
+  .toArray();
     res.json(lista);
   } catch (err) {
     console.error(err);
@@ -292,7 +304,10 @@ app.get('/api/participantes/:id', async (req, res) => {
   }
   try {
     const participante = await db.collection('participantes')
-      .findOne({ _id: new ObjectId(req.params.id) });
+      .findOne(
+  { _id: new ObjectId(req.params.id) },
+  { projection: { senhaHash: 0, senhaSalt: 0, senha: 0 } }
+);
 
     if (!participante) {
       return res.status(404).json({ erro: 'Participante não encontrado' });
@@ -306,10 +321,10 @@ app.get('/api/participantes/:id', async (req, res) => {
 
 // CRIAR
 app.post('/api/participantes', async (req, res) => {
-  const { nome, email, curso } = req.body;
+  const { nome, email, curso } = req.body || {};
 
   // nome e email são obrigatórios
-  if (!nome || !email || !email.includes('@')) {
+  if (!nome || !email || typeof email !== 'string' || !email.includes('@')) {
     return res.status(400).json({ erro: 'Campos obrigatórios: nome e email (válido)' });
   }
 
@@ -335,9 +350,9 @@ app.put('/api/participantes/:id', async (req, res) => {
     return res.status(400).json({ erro: 'ID inválido' });
   }
 
-  const { nome, email, curso } = req.body;
+  const { nome, email, curso } = req.body || {};
 
-  if (!nome || !email || !email.includes('@')) {
+  if (!nome || !email || typeof email !== 'string' || !email.includes('@')) {
     return res.status(400).json({ erro: 'Campos obrigatórios: nome e email (válido)' });
   }
 
@@ -353,7 +368,7 @@ app.put('/api/participantes/:id', async (req, res) => {
     const resultado = await db.collection('participantes').findOneAndUpdate(
       { _id },
       { $set: { nome, email, curso: curso || '' } },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', projection: { senhaHash: 0, senhaSalt: 0, senha: 0 } }
     );
 
     if (!resultado) {
@@ -394,7 +409,7 @@ app.delete('/api/participantes/:id', async (req, res) => {
 
 // INSCREVER um participante num evento
 app.post('/api/inscricoes', async (req, res) => {
-  const { eventoId, participanteId } = req.body;
+  const { eventoId, participanteId } = req.body || {};
 
   // 1. mandou os dois? (400)
   if (!eventoId || !participanteId) {
@@ -491,7 +506,7 @@ app.patch('/api/inscricoes/:id/checkin', async (req, res) => {
   try {
     const resultado = await db.collection('inscricoes').findOneAndUpdate(
       { _id: new ObjectId(req.params.id) },
-      { $set: { checkin: true } },
+      { $set: { checkin: req.body?.presenca !== false } },
       { returnDocument: 'after' }
     );
 
@@ -506,11 +521,70 @@ app.patch('/api/inscricoes/:id/checkin', async (req, res) => {
 });
 
 // conecta no banco e só depois liga o servidor
+
+function usuarioPublico(u) {
+  return { _id: u._id, nome: u.nome, email: u.email, curso: u.curso || '', tipo: u.tipo };
+}
+
+app.post('/api/auth/registro', async (req, res) => {
+  const { nome, email, senha, tipo, curso } = req.body || {};
+  if (typeof nome !== 'string' || !nome.trim() || typeof email !== 'string' || !email.includes('@') || typeof senha !== 'string' || senha.length < 6 || !['participante', 'organizador'].includes(tipo)) {
+    return res.status(400).json({ erro: 'Dados de cadastro inválidos' });
+  }
+  try {
+    const chave = email.trim().toLowerCase();
+    if (await db.collection('participantes').findOne({ email: chave })) return res.status(409).json({ erro: 'E-mail já cadastrado' });
+    const senhaSalt = randomBytes(16).toString('hex');
+    const senhaHash = scryptSync(senha, senhaSalt, 64).toString('hex');
+    const novo = { nome: nome.trim(), email: chave, tipo, curso: curso || '', senhaSalt, senhaHash };
+    const r = await db.collection('participantes').insertOne(novo);
+    res.status(201).json({ usuario: usuarioPublico({ ...novo, _id: r.insertedId }) });
+  } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ erro: 'E-mail já cadastrado' });
+    console.error(err);
+    res.status(500).json({ erro: 'Erro interno' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  const { email, senha } = req.body || {};
+  if (typeof email !== 'string' || typeof senha !== 'string' || !email || !senha) return res.status(400).json({ erro: 'Informe e-mail e senha' });
+  try {
+    const u = await db.collection('participantes').findOne({ email: email.trim().toLowerCase() });
+    if (!u?.senhaHash || !u?.senhaSalt || !u?.tipo || !timingSafeEqual(Buffer.from(u.senhaHash, 'hex'), scryptSync(senha, u.senhaSalt, 64))) return res.status(401).json({ erro: 'E-mail ou senha inválidos' });
+    res.json({ usuario: usuarioPublico(u) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro interno' });
+  }
+});
+
+app.get('/api/inscricoes', async (req, res) => {
+  if (typeof req.query.participante !== 'string' || !ObjectId.isValid(req.query.participante)) return res.status(400).json({ erro: 'ID de participante inválido' });
+  try {
+    const lista = await db.collection('inscricoes').aggregate([
+      { $match: { participanteId: new ObjectId(req.query.participante) } },
+      { $lookup: { from: 'eventos', localField: 'eventoId', foreignField: '_id', as: 'evento' } },
+      { $unwind: '$evento' }
+    ]).toArray();
+    res.json(lista);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro interno' });
+  }
+});
+
+app.use('/css', express.static(path.join(__dirname, '../css')));
+app.use('/js', express.static(path.join(__dirname, '../js')));
+app.use('/img', express.static(path.join(__dirname, '../img')));
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, '../index.html')));
+app.use('/api', (req, res) => res.status(404).json({ erro: 'Rota não encontrada' }));
+
 client.connect()
   .then(() => {
-    db = client.db();
+    db = client.db(process.env.MONGODB_DB || undefined);
     console.log('Conectado ao MongoDB!');
-    app.listen(3000, () => console.log('Rodando na porta 3000'));
+    app.listen(3000, '127.0.0.1', () => console.log('Rodando na porta 3000'));
   })
   .catch((err) => {
     console.error('Falha ao conectar no MongoDB:', err.message);
