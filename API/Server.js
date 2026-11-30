@@ -10,6 +10,11 @@ app.use(express.json()); // entende JSON
 const client = new MongoClient(process.env.MONGODB_URI);
 let db;
 
+// NOVO: areas tem que ser uma lista de textos, tipo ["Tecnologia"]
+function areasValidas(areas) {
+  return Array.isArray(areas) && areas.every((a) => typeof a === 'string' && a.trim() !== '');
+}
+
 // testar se tá vivo
 app.get('/api/teste', (req, res) => {
   res.json({ mensagem: 'Funcionando!' });
@@ -18,13 +23,19 @@ app.get('/api/teste', (req, res) => {
 
 // EVENTOS
 
-// LISTAR todos (com vagasRestantes). Filtro: /api/eventos?data=futuros
+// LISTAR todos (com vagasRestantes)
+// Filtros: /api/eventos?data=futuros  e  /api/eventos?area=Tecnologia
 app.get('/api/eventos', async (req, res) => {
   try {
     const filtro = {};
     // se pediram só os futuros, filtra pela data
     if (req.query.data === 'futuros') {
       filtro.dataEvento = { $gte: new Date() };
+    }
+
+    // NOVO: filtro por área (acha eventos cuja lista "areas" contém esse valor)
+    if (req.query.area) {
+      filtro.areas = req.query.area;
     }
 
     const eventos = await db.collection('eventos')
@@ -83,7 +94,7 @@ app.get('/api/eventos/:id', async (req, res) => {
 
 // CRIAR
 app.post('/api/eventos', async (req, res) => {
-  const { titulo, descricao, dataEvento, local, vagasTotais } = req.body;
+  const { titulo, descricao, dataEvento, local, vagasTotais, areas } = req.body;
 
   // Validação: o cliente é rato, dá pra confiar não (faltou algo = 400)
   if (!titulo || !dataEvento || !local || !Number.isInteger(vagasTotais) || vagasTotais < 1) {
@@ -91,6 +102,10 @@ app.post('/api/eventos', async (req, res) => {
   }
   if (isNaN(new Date(dataEvento))) {
     return res.status(400).json({ erro: 'dataEvento inválida' });
+  }
+  // NOVO: se mandou areas, tem que ser uma lista de textos
+  if (areas !== undefined && !areasValidas(areas)) {
+    return res.status(400).json({ erro: 'areas deve ser uma lista de textos, ex: ["Tecnologia"]' });
   }
 
   try {
@@ -100,6 +115,7 @@ app.post('/api/eventos', async (req, res) => {
       dataEvento: new Date(dataEvento),
       local,
       vagasTotais,
+      areas: areas || [], // NOVO
     };
     const result = await db.collection('eventos').insertOne(novo); // salva no banco
     res.status(201).json({ _id: result.insertedId, ...novo }); // 201 = criado
@@ -115,7 +131,7 @@ app.put('/api/eventos/:id', async (req, res) => {
     return res.status(400).json({ erro: 'ID inválido' });
   }
 
-  const { titulo, descricao, dataEvento, local, vagasTotais } = req.body;
+  const { titulo, descricao, dataEvento, local, vagasTotais, areas } = req.body;
 
   // mesma validação do POST
   if (!titulo || !dataEvento || !local || !Number.isInteger(vagasTotais) || vagasTotais < 1) {
@@ -124,12 +140,16 @@ app.put('/api/eventos/:id', async (req, res) => {
   if (isNaN(new Date(dataEvento))) {
     return res.status(400).json({ erro: 'dataEvento inválida' });
   }
+  // NOVO
+  if (areas !== undefined && !areasValidas(areas)) {
+    return res.status(400).json({ erro: 'areas deve ser uma lista de textos, ex: ["Tecnologia"]' });
+  }
 
   try {
     // acha pelo id e troca os campos
     const resultado = await db.collection('eventos').findOneAndUpdate(
       { _id: new ObjectId(req.params.id) },
-      { $set: { titulo, descricao: descricao || '', dataEvento: new Date(dataEvento), local, vagasTotais } },
+      { $set: { titulo, descricao: descricao || '', dataEvento: new Date(dataEvento), local, vagasTotais, areas: areas || [] } },
       { returnDocument: 'after' } // devolve já editado
     );
 
@@ -150,7 +170,7 @@ app.patch('/api/eventos/:id', async (req, res) => {
     return res.status(400).json({ erro: 'ID inválido' });
   }
 
-  const { titulo, descricao, dataEvento, local, vagasTotais } = req.body;
+  const { titulo, descricao, dataEvento, local, vagasTotais, areas } = req.body;
 
   // só entra aqui o que o cliente mandou
   const mudancas = {};
@@ -177,6 +197,13 @@ app.patch('/api/eventos/:id', async (req, res) => {
       return res.status(400).json({ erro: 'vagasTotais deve ser inteiro > 0' });
     }
     mudancas.vagasTotais = vagasTotais;
+  }
+  // NOVO
+  if (areas !== undefined) {
+    if (!areasValidas(areas)) {
+      return res.status(400).json({ erro: 'areas deve ser uma lista de textos, ex: ["Tecnologia"]' });
+    }
+    mudancas.areas = areas;
   }
 
   // não mandou nada pra mudar = 400
@@ -392,6 +419,54 @@ app.delete('/api/participantes/:id', async (req, res) => {
 
 // INSCRIÇÕES (aqui ficam as regras de negócio)
 
+// NOVO: LISTAR inscrições. Filtro: /api/inscricoes?participante=ID
+app.get('/api/inscricoes', async (req, res) => {
+  try {
+    const filtro = {};
+
+    // se mandou ?participante=ID, só traz as inscrições dessa pessoa
+    if (req.query.participante) {
+      if (!ObjectId.isValid(req.query.participante)) {
+        return res.status(400).json({ erro: 'ID de participante inválido' });
+      }
+      filtro.participanteId = new ObjectId(req.query.participante);
+    }
+
+    // junta cada inscrição com os dados do evento (título, data, local, areas)
+    const lista = await db.collection('inscricoes').aggregate([
+      { $match: filtro },
+      {
+        $lookup: {
+          from: 'eventos',
+          localField: 'eventoId',
+          foreignField: '_id',
+          as: 'evento',
+        },
+      },
+      { $unwind: '$evento' },
+      {
+        $project: {
+          _id: 1,
+          eventoId: 1,
+          participanteId: 1,
+          dataInscricao: 1,
+          checkin: 1,
+          titulo: '$evento.titulo',
+          dataEvento: '$evento.dataEvento',
+          local: '$evento.local',
+          areas: '$evento.areas',
+        },
+      },
+      { $sort: { dataEvento: 1 } },
+    ]).toArray();
+
+    res.json(lista);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ erro: 'Erro interno' });
+  }
+});
+
 // INSCREVER um participante num evento
 app.post('/api/inscricoes', async (req, res) => {
   const { eventoId, participanteId } = req.body;
@@ -483,7 +558,7 @@ app.delete('/api/inscricoes/:id', async (req, res) => {
   }
 });
 
-// CHECK-IN (presença) 
+// CHECK-IN (presença)
 app.patch('/api/inscricoes/:id/checkin', async (req, res) => {
   if (!ObjectId.isValid(req.params.id)) {
     return res.status(400).json({ erro: 'ID inválido' });
