@@ -1,5 +1,10 @@
 # EventUnex — Plataforma de Eventos Acadêmicos e Inscrições
 
+## Colaboradores
+Gabriel Lima
+Gustavo Muller
+Luis Felipe do Rosário Cintra
+
 ## Descrição do Projeto
 
 O **EventUnex** é uma aplicação web full-stack desenvolvida para a divulgação de eventos acadêmicos (palestras, minicursos, workshops e semanas acadêmicas) e gerenciamento completo das inscrições dos participantes.
@@ -96,18 +101,13 @@ node Server.js
 Se tudo estiver configurado corretamente, o terminal exibirá:
 
 ```text
-Conectado com sucesso ao MongoDB!
-Servidor rodando na porta http://localhost:3000
+Conectado ao MongoDB!
+Rodando na porta 3000
 ```
 
 ### Passo 5: Executar o Front-end
 
-Abra a raiz do projeto (`eventunex_project-main/`) utilizando um servidor HTTP local (por exemplo, a extensão **Live Server** no VS Code, ou `npx serve .` na raiz).
-
-> **Nota sobre a URL da API no Front-end:** Por padrão, o arquivo `js/api.js` aponta para o caminho relativo `/api` (ideal para ambientes com proxy reverso ou hospedagem unificada). Caso execute o front-end separadamente em outra porta durante o desenvolvimento local (ex.: Live Server na porta `5500`), altere a constante `API_URL` na linha 1 do arquivo `js/api.js` para:
-> ```javascript
-> const API_URL = 'http://localhost:3000/api';
-> ```
+Abra http://127.0.0.1:3000 no navegador. O próprio Express serve a interface; não use Live Server. Configure também `MONGODB_DB` no `.env` com o nome do banco existente no Atlas.
 
 ---
 
@@ -119,7 +119,7 @@ A URL base padrão para desenvolvimento local é `http://localhost:3000`. Todas 
 
 | Método | Rota | Descrição | Exemplo de Corpo (Request Body) | Exemplo de Resposta (Response) |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/teste` | Verifica se o servidor da API está online e respondendo. | *Não requer corpo* | **200 OK**<br>`"API EventUnex está funcionando perfeitamente!"` |
+| `GET` | `/api/teste` | Verifica se o servidor da API está online e respondendo. | *Não requer corpo* | **200 OK**<br>`{"mensagem":"Funcionando!"}` |
 
 ---
 
@@ -127,12 +127,12 @@ A URL base padrão para desenvolvimento local é `http://localhost:3000`. Todas 
 
 | Método | Rota | Descrição | Exemplo de Corpo (Request Body) | Exemplo de Resposta (Response) |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/eventos` | Lista todos os eventos cadastrados, incluindo o cálculo dinâmico de `vagasRestantes`. | *Não requer corpo* | **200 OK**<br>`[{"_id": "665f1a...", "titulo": "Semana de Tecnologia", "descricao": "Palestras e workshops", "data": "2026-12-10T19:00:00.000Z", "local": "Auditório Principal", "numeroVagas": 100, "vagasRestantes": 85}]` |
-| `GET` | `/api/eventos?data=futuros` | Filtra e retorna apenas os eventos cuja data é maior ou igual à data atual. | *Não requer corpo* | **200 OK**<br>`[{"_id": "665f1a...", "titulo": "Workshop Node.js", "data": "2026-12-15T18:30:00.000Z", "local": "Lab 02", "numeroVagas": 30, "vagasRestantes": 12}]` |
-| `GET` | `/api/eventos/:id` | Busca os detalhes de um evento específico pelo seu `ObjectId`. | *Não requer corpo* | **200 OK**<br>`{"_id": "665f1a...", "titulo": "Workshop Node.js", "descricao": "Prática de APIs REST", "data": "2026-12-15T18:30:00.000Z", "local": "Lab 02", "numeroVagas": 30, "vagasRestantes": 12}`<br>**404 Not Found**<br>`{"erro": "Evento não encontrado."}` |
-| `POST` | `/api/eventos` | Cadastra um novo evento acadêmico. Valida campos obrigatórios e número de vagas (`>= 1`). | `{"titulo": "Maratona de Programação", "descricao": "Competição em equipes", "data": "2026-12-20T08:00:00.000Z", "local": "Bloco B", "numeroVagas": 50}` | **201 Created**<br>`{"mensagem": "Evento criado com sucesso!", "evento": {"_id": "665f2b...", "titulo": "Maratona de Programação", "descricao": "Competição em equipes", "data": "2026-12-20T08:00:00.000Z", "local": "Bloco B", "numeroVagas": 50}}` |
-| `PUT` | `/api/eventos/:id` | Atualiza todos os campos de um evento existente. | `{"titulo": "Maratona Unex 2026", "descricao": "Competição oficial", "data": "2026-12-20T09:00:00.000Z", "local": "Auditório", "numeroVagas": 60}` | **200 OK**<br>`{"mensagem": "Evento atualizado com sucesso!"}` |
-| `PATCH` | `/api/eventos/:id` | Atualiza parcialmente um ou mais campos de um evento existente. | `{"local": "Auditório Central", "numeroVagas": 80}` | **200 OK**<br>`{"mensagem": "Evento atualizado com sucesso!"}` |
+| `GET` | `/api/eventos` | Lista todos os eventos cadastrados, incluindo o cálculo dinâmico de `vagasRestantes`. | *Não requer corpo* | **200 OK**<br>`[{"_id": "665f1a...", "titulo": "Semana de Tecnologia", "descricao": "Palestras e workshops", "dataEvento": "2026-12-10T19:00:00.000Z", "local": "Auditório Principal", "vagasTotais": 100, "vagasRestantes": 85}]` |
+| `GET` | `/api/eventos?data=futuros` | Filtra e retorna apenas os eventos cuja data é maior ou igual à data atual. | *Não requer corpo* | **200 OK**<br>`[{"_id": "665f1a...", "titulo": "Workshop Node.js", "dataEvento": "2026-12-15T18:30:00.000Z", "local": "Lab 02", "vagasTotais": 30, "vagasRestantes": 12}]` |
+| `GET` | `/api/eventos/:id` | Busca os detalhes de um evento específico pelo seu `ObjectId`. | *Não requer corpo* | **200 OK**<br>`{"_id": "665f1a...", "titulo": "Workshop Node.js", "descricao": "Prática de APIs REST", "dataEvento": "2026-12-15T18:30:00.000Z", "local": "Lab 02", "vagasTotais": 30, "vagasRestantes": 12}`<br>**404 Not Found**<br>`{"erro": "Evento não encontrado."}` |
+| `POST` | `/api/eventos` | Cadastra um novo evento acadêmico. Valida campos obrigatórios e número de vagas (`>= 1`). | `{"titulo": "Maratona de Programação", "descricao": "Competição em equipes", "dataEvento": "2026-12-20T08:00:00.000Z", "local": "Bloco B", "vagasTotais": 50}` | **201 Created**<br>`{"mensagem": "Evento criado com sucesso!", "evento": {"_id": "665f2b...", "titulo": "Maratona de Programação", "descricao": "Competição em equipes", "dataEvento": "2026-12-20T08:00:00.000Z", "local": "Bloco B", "vagasTotais": 50}}` |
+| `PUT` | `/api/eventos/:id` | Atualiza todos os campos de um evento existente. | `{"titulo": "Maratona Unex 2026", "descricao": "Competição oficial", "dataEvento": "2026-12-20T09:00:00.000Z", "local": "Auditório", "vagasTotais": 60}` | **200 OK**<br>`{"mensagem": "Evento atualizado com sucesso!"}` |
+| `PATCH` | `/api/eventos/:id` | Atualiza parcialmente um ou mais campos de um evento existente. | `{"local": "Auditório Central", "vagasTotais": 80}` | **200 OK**<br>`{"mensagem": "Evento atualizado com sucesso!"}` |
 | `DELETE` | `/api/eventos/:id` | Exclui um evento pelo ID e remove automaticamente todas as inscrições vinculadas a ele. | *Não requer corpo* | **204 No Content**<br>*(Sem corpo na resposta)* |
 | `GET` | `/api/eventos/:id/inscritos` | Lista todos os participantes inscritos em um evento específico (via `$lookup`), com status de check-in. | *Não requer corpo* | **200 OK**<br>`{"evento": "Workshop Node.js", "totalInscritos": 1, "inscritos": [{"inscricaoId": "665f3c...", "participanteId": "665f4d...", "nome": "Ana Silva", "email": "ana@email.com", "curso": "Sistemas de Informação", "dataInscricao": "2026-11-25T14:00:00.000Z", "checkin": false}]}` |
 
@@ -169,3 +169,14 @@ A URL base padrão para desenvolvimento local é `http://localhost:3000`. Todas 
 * **`404 Not Found`**: Evento, participante ou inscrição não encontrado no banco de dados.
 * **`409 Conflict`**: Violação de regra de negócio (e-mail duplicado, evento encerrado, evento lotado ou inscrição duplicada).
 * **`500 Internal Server Error`**: Falha inesperada no servidor ou na comunicação com o banco de dados.
+
+
+### 5. Autenticação e consulta de inscrições
+
+| Método | Rota | Descrição | Exemplo de corpo | Exemplo de resposta |
+|---|---|---|---|---|
+| POST | `/api/auth/registro` | Cadastro local | `{"nome":"Ana","email":"ana@example.com","senha":"Demo1234","tipo":"participante","curso":"SI"}` | 201 `{"usuario":{"_id":"...","nome":"Ana","tipo":"participante"}}` |
+| POST | `/api/auth/login` | Login demonstrativo | `{"email":"ana@example.com","senha":"Demo1234"}` | 200 `{"usuario":{"_id":"...","nome":"Ana","tipo":"participante"}}`; 401 credenciais inválidas |
+| GET | `/api/inscricoes?participante=ID` | Inscrições com evento associado | Sem corpo | 200 `[{"_id":"...","checkin":false,"evento":{"titulo":"Workshop"}}]` |
+
+Os POST de eventos, participantes e inscrições retornam diretamente o documento criado com `_id` (sem envelope `mensagem`). PUT e PATCH retornam o documento atualizado. A lista de inscritos retorna um array de documentos com `_id`, `nome`, `email`, `curso`, `checkin` e `dataInscricao`. Para check-in envie `{"presenca":true}` ou `{"presenca":false}`; a resposta é o documento de inscrição atualizado. Login demonstrativo não implementa autorização no servidor; não exponha a aplicação publicamente.
