@@ -58,7 +58,7 @@ eventunex_project-main/
 ### Passo 1: Clonar o repositório
 
 ```bash
-git clone <url-do-repositorio>
+git clone <https://github.com/Desperaux7/eventunex_project>
 cd eventunex_project-main
 ```
 
