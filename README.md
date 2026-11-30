@@ -1,8 +1,8 @@
 # EventUnex — Plataforma de Eventos Acadêmicos e Inscrições
 
 ## Colaboradores
-Gabriel Lima;
-Gustavo Muller;
+Gabriel Lima;<br>
+Gustavo Muller;<br>
 Luis Felipe do Rosário Cintra
 
 ## Descrição do Projeto
